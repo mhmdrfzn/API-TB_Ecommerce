@@ -19,3 +19,5 @@ app.listen(PORT, () => {
   console.log(`📚 API Docs tersedia di http://localhost:${PORT}/api-docs`);
   console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
 });
+
+export default app;
