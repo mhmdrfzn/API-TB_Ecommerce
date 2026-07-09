@@ -4,6 +4,9 @@
 // Memuat environment variables dan menjalankan Express server.
 // =============================================================================
 
+import dns from 'dns';
+dns.setDefaultResultOrder('ipv4first');
+
 import dotenv from 'dotenv';
 dotenv.config();
 

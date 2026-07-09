@@ -7,6 +7,7 @@
 
 import { supabaseAdmin } from '../config/supabase.js';
 import { successResponse, errorResponse } from '../utils/response.js';
+import { createClient } from '@supabase/supabase-js';
 
 /**
  * Register user baru.
@@ -33,11 +34,9 @@ export const register = async (req, res) => {
     });
 
     if (error) {
-      // Handle error spesifik dari Supabase
-      if (error.message.includes('already') || error.message.includes('exists')) {
-        return errorResponse(res, 'Email sudah terdaftar.', 409);
-      }
-      return errorResponse(res, `Gagal mendaftarkan user: ${error.message}`, 400);
+      const serializedError = JSON.stringify(error, Object.getOwnPropertyNames(error), 2);
+      console.error('❌ Supabase Create User Error FULL:', serializedError);
+      return errorResponse(res, `Gagal mendaftarkan user: ${serializedError}`, 400);
     }
 
     // Kembalikan data user tanpa informasi sensitif
@@ -70,8 +69,12 @@ export const login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    // Login via Supabase Auth — mengembalikan session dengan token
-    const { data, error } = await supabaseAdmin.auth.signInWithPassword({
+    // Login via Supabase Auth menggunakan Anon Key (karena ini dari sisi client)
+    const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
+      auth: { autoRefreshToken: false, persistSession: false }
+    });
+    
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });

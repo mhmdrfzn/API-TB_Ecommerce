@@ -38,14 +38,18 @@ const generateSlug = (name) => {
  */
 export const getAllProducts = async (req, res) => {
   try {
-    const { search, category_id, sort } = req.query;
+    const { search, category_id, sort, show_inactive } = req.query;
     const { page, limit, offset } = getPagination(req.query);
 
-    // Bangun query dasar — hanya produk aktif, include nama kategori
+    // Bangun query dasar — include nama kategori
     let query = supabaseAdmin
       .from('products')
-      .select('*, categories(id, name, slug)', { count: 'exact' })
-      .eq('is_active', true);
+      .select('*, categories(id, name, slug)', { count: 'exact' });
+
+    // Filter: hanya produk aktif jika tidak meminta show_inactive
+    if (show_inactive !== 'true') {
+      query = query.eq('is_active', true);
+    }
 
     // Filter: pencarian berdasarkan nama produk (case-insensitive)
     if (search) {
@@ -75,16 +79,38 @@ export const getAllProducts = async (req, res) => {
     query = query.range(offset, offset + limit - 1);
 
     const { data: products, count, error } = await query;
-
     if (error) {
       console.error('❌ Gagal mengambil produk:', error.message);
       return errorResponse(res, 'Gagal mengambil data produk.', 500);
     }
 
+    // Hitung rating untuk setiap produk secara parallel
+    const productsWithRating = await Promise.all(products.map(async (product) => {
+      const { data: ratingData } = await supabaseAdmin
+        .from('reviews')
+        .select('rating')
+        .eq('product_id', product.id);
+
+      let averageRating = 0;
+      let totalReviews = 0;
+
+      if (ratingData && ratingData.length > 0) {
+        totalReviews = ratingData.length;
+        const sumRating = ratingData.reduce((sum, review) => sum + review.rating, 0);
+        averageRating = parseFloat((sumRating / totalReviews).toFixed(1));
+      }
+
+      return {
+        ...product,
+        average_rating: averageRating,
+        total_reviews: totalReviews
+      };
+    }));
+
     // Buat metadata pagination
     const pagination = getPaginationMeta(page, limit, count || 0);
 
-    return paginatedResponse(res, 'Daftar produk berhasil diambil.', products, pagination);
+    return paginatedResponse(res, 'Daftar produk berhasil diambil.', productsWithRating, pagination);
   } catch (error) {
     console.error('❌ Error pada getAllProducts:', error.message);
     return errorResponse(res, 'Terjadi kesalahan pada server.', 500);
